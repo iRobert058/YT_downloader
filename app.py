@@ -237,8 +237,11 @@ def list_jobs():
 @app.post("/api/folder")
 def choose_folder():
     """Let the user pick a new save folder. New downloads go there; running ones don't move."""
+    # The default folder may not exist yet, and the picker needs an existing place to start.
+    current = state["folder"]
+    start = next(p for p in (current, *current.parents) if p.is_dir())
     try:
-        chosen = pick_folder(state["folder"])
+        chosen = pick_folder(start)
     except RuntimeError as e:
         return jsonify(error=str(e)), 500
     if chosen is None:
@@ -259,6 +262,8 @@ def reveal():
     """Open the downloads folder (or highlight a file) in Finder/Explorer."""
     path = (request.json or {}).get("file")
     target = Path(path) if path and Path(path).exists() else state["folder"]
+    if target == DOWNLOAD_DIR:  # only created once it's used: here, or by yt-dlp when downloading
+        target.mkdir(parents=True, exist_ok=True)
     if sys.platform == "darwin":
         cmd = ["open", "-R", str(target)] if target.is_file() else ["open", str(target)]
     elif sys.platform == "win32":
@@ -276,7 +281,6 @@ def free_port():
 
 
 def main():
-    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
     state["folder"] = load_folder()
     port = free_port()
     url = f"http://{HOST}:{port}"
